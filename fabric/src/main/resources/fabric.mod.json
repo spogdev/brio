@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "brio",
+  "version": "${version}",
+  "name": "Brio",
+  "description": "Lets servers play mob-style and custom animations on players.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.spog.brio.BrioClient"]
+  },
+  "mixins": ["brio.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "${minecraft_range}",
+    "fabric-api": "*",
+    "java": ">=${java_version}"
+  }
+}

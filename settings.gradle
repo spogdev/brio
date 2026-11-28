@@ -10,4 +10,4 @@ plugins {
 }
 
 rootProject.name = 'brio'
-include 'api'
+include 'api', 'fabric'
