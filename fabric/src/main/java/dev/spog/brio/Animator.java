@@ -87,13 +87,50 @@ public final class Animator {
             if (anim.loop() == Animation.Loop.ONCE) weight = Math.min(weight, (anim.length() - t) / anim.blend());
         }
 
+        PartPose bodyVanilla = model.body.storePose();
         for (Map.Entry<Bone, Track[]> entry : anim.bones().entrySet()) {
             pose(part(model, entry.getKey()), entry.getValue(), t, weight, anim.additive());
         }
-        if (anim.attachToBody() && anim.bones().containsKey(Bone.BODY)) {
-            attachToBody(model.body, model.head);
-            attachToBody(model.body, model.rightArm);
-            attachToBody(model.body, model.leftArm);
+        Track[] body = anim.bones().get(Bone.BODY);
+        if (body != null) {
+            Track pos = body[Animation.POSITION];
+            Vector3f moved = pos == null ? new Vector3f()
+                    : new Vector3f(pos.sample(t, 0), pos.sample(t, 1), pos.sample(t, 2)).mul(weight);
+            keepHipsAttached(model, bodyVanilla, moved, anim.attachToBody());
+        }
+    }
+
+    /** The bottom of the player's body, relative to the body pivot (the neck). */
+    private static final Vector3f HIP = new Vector3f(0, 12, 0);
+
+    /**
+     * The body pivots at the neck, so leaning it swings the hips away from the legs. This moves the body so its
+     * hips stay where vanilla put them (plus any animated body position), as if it pivoted at the hips.
+     * The head and arms then follow the neck: fully as children of the body with {@code attachToBody},
+     * otherwise by position only, so they stay joined at the neck and shoulders.
+     */
+    private static void keepHipsAttached(HumanoidModel<?> model, PartPose vanilla, Vector3f moved, boolean attach) {
+        ModelPart body = model.body;
+        Vector3f vanillaHip = HIP.rotate(new Quaternionf().rotationZYX(vanilla.zRot(), vanilla.yRot(), vanilla.xRot()),
+                new Vector3f()).add(vanilla.x(), vanilla.y(), vanilla.z()).add(moved);
+        Vector3f hip = HIP.rotate(new Quaternionf().rotationZYX(body.zRot, body.yRot, body.xRot), new Vector3f())
+                .add(body.x, body.y, body.z);
+        Vector3f shift = vanillaHip.sub(hip);
+        body.x += shift.x;
+        body.y += shift.y;
+        body.z += shift.z;
+        if (attach) {
+            attachToBody(body, model.head);
+            attachToBody(body, model.rightArm);
+            attachToBody(body, model.leftArm);
+        } else {
+            // How far the neck moved, apart from the animated body position (head and arms animate their own).
+            Vector3f neck = new Vector3f(body.x - vanilla.x(), body.y - vanilla.y(), body.z - vanilla.z()).sub(moved);
+            for (ModelPart child : new ModelPart[]{model.head, model.rightArm, model.leftArm}) {
+                child.x += neck.x;
+                child.y += neck.y;
+                child.z += neck.z;
+            }
         }
     }
 

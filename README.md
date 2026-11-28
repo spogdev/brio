@@ -153,14 +153,14 @@ animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
 | `loop` | `once`: ends after `length`. `loop`: repeats. `hold`: freezes on the last frame until stopped. Default `once`. |
 | `mode` | `override` (default): animated bones start from their rest pose, so vanilla walking and looking is replaced on those bones. `additive`: values are added on top of the vanilla pose. Bones you don't animate always keep vanilla motion. |
 | `blend` | Seconds to fade in from the vanilla pose. For `once`, it also fades back out at the end. Default `0`. |
-| `attach_to_body` | Head and arms follow the body's motion, as on mobs where they are children of the body. Default `false`. |
+| `attach_to_body` | Head and arms follow the body's rotation and position, as on mobs where they are children of the body. Without it they only move with the neck. Default `false`. |
 | `bones` | Any of `head`, `body`, `right_arm`, `left_arm`, `right_leg`, `left_leg`. |
 | `rotation` | Degrees, same signs as vanilla Java models. An arm pointing straight forward is x = `-90`. A right arm raised out to the side is z = `+90`, and a left arm is z = `-90`. |
 | `position` | Model pixels added to the bone's rest position. +y is down. |
 | `scale` | Multiplier, `1` = normal size. |
 | `interp` | How motion arrives at this keyframe from the previous one: `linear` (default), `catmullrom` (smooth) or `step` (jump). This matches vanilla. |
 
-Armor, held items, sleeves and the hat layer follow the animated bones. First-person hands are not animated.
+When the body is animated it pivots at the hips, so leaning never pulls it off the legs. Armor, held items, sleeves and the hat layer follow the animated bones. First-person hands are not animated.
 
 ## Protocol
 
