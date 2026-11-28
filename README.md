@@ -34,6 +34,10 @@ Results:
 
 Gradle downloads the JDK it needs (21 or 25) if you don't have it installed.
 
+To publish the API to repo.spog.dev, run `./gradlew :api:publish`. It reads the `spog-repo` login from
+`~/.m2/settings.xml`, or else the `spogRepoUsername`/`spogRepoPassword` Gradle properties or the
+`SPOG_REPO_USERNAME`/`SPOG_REPO_PASSWORD` environment variables.
+
 ## Installing the mod
 
 Put the Brio jar and [Fabric API](https://modrinth.com/mod/fabric-api) in `.minecraft/mods`. You don't install
@@ -41,16 +45,11 @@ anything on the server except your plugin.
 
 ## Using the API in a plugin
 
-Publish it to your local Maven repository:
-
-```powershell
-./gradlew :api:publishToMavenLocal
-```
-
-Then shade it into your plugin. Relocate it so that two plugins with different Brio versions don't clash:
+The API is on `https://repo.spog.dev/releases` as `dev.spog:brio-api`. Shade it into your plugin, and relocate
+it so that two plugins with different Brio versions don't clash:
 
 ```kotlin
-repositories { mavenLocal() }
+repositories { maven("https://repo.spog.dev/releases") }
 
 dependencies {
     implementation("dev.spog:brio-api:1.0.0")
