@@ -117,6 +117,26 @@ def piglin_dance(age):
             "left_arm": {"rotation": (0, 0, -arm_z), "position": (0, fast * 0.5 - 0.5, 0)}}
 
 
+WARDEN_IDLE_PERIOD = 2 * math.pi / 0.1 / 20  # seconds, WardenModel.animateIdlePose cos/sin(ageInTicks * 0.1)
+# Vanilla drives the walk by distance walked. Pick a walking pace that fits exactly 3 steps per idle-sway cycle.
+WARDEN_WALK_RATE = 2 * math.pi * 3 / (WARDEN_IDLE_PERIOD * 20) / 0.8662  # walkAnimationPos per tick
+
+
+def warden_walk(age):
+    # WardenModel.animateWalk (walkAnimationSpeed high enough that both amplitudes are at their caps) + animateIdlePose
+    f, f4 = 0.5, 0.35
+    w = WARDEN_WALK_RATE * age * 0.8662
+    i = age * 0.1
+    return {"head": {"rotation": ((1.2 * math.cos(w + math.pi / 2) * f4 + 0.06 * math.sin(i)) * DEG, 0,
+                                  (0.3 * math.sin(w) * f + 0.06 * math.cos(i)) * DEG)},
+            "body": {"rotation": ((math.cos(w) * f4 + 0.025 * math.cos(i)) * DEG, 0,
+                                  (0.1 * math.sin(w) * f + 0.025 * math.sin(i)) * DEG)},
+            "left_leg": {"rotation": (math.cos(w) * f * DEG, 0, 0)},
+            "right_leg": {"rotation": (math.cos(w + math.pi) * f * DEG, 0, 0)},
+            "left_arm": {"rotation": (-0.8 * math.cos(w) * f * DEG, 0, 0)},
+            "right_arm": {"rotation": (-0.8 * math.sin(w) * f * DEG, 0, 0)}}
+
+
 def villager_no(age):
     return {"head": {"rotation": (0.4 * DEG, 0, 0.3 * math.sin(0.45 * age) * DEG)}}
 
@@ -132,6 +152,7 @@ PROCEDURAL = {
                              "left_arm": {"rotation": (-0.9 * DEG, 0.5 * DEG, 0)}}),
     "piglin_dance": sampled(PIGLIN_DANCE_PERIOD, "loop", piglin_dance, 48),
     "villager_no": sampled(2.0, "once", villager_no, 40, blend=0.1),
+    "warden_walk": sampled(WARDEN_IDLE_PERIOD, "loop", warden_walk, 60, attach_to_body=True),
     "enderman_carry": static({"right_arm": {"rotation": (-0.5 * DEG, 0, 0.05 * DEG)},
                               "left_arm": {"rotation": (-0.5 * DEG, 0, -0.05 * DEG)}}),
 }
