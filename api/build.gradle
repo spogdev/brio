@@ -22,6 +22,45 @@ java {
 
 publishing {
     publications {
-        create('maven', MavenPublication) { from components.java }
+        create('maven', MavenPublication) {
+            artifactId = 'brio-api'
+            from components.java
+            pom {
+                name = 'Brio API'
+                description = 'Paper library that plays mob and custom animations on players running the Brio mod.'
+                url = 'https://repo.spog.dev'
+            }
+        }
     }
+    repositories {
+        // Published alongside the other dev.spog artifacts. Credentials come from the `spog-repo` server in
+        // ~/.m2/settings.xml, else the spogRepoUsername/spogRepoPassword Gradle properties, else the
+        // SPOG_REPO_USERNAME/SPOG_REPO_PASSWORD environment variables.
+        maven {
+            name = 'spogRepo'
+            url = version.toString().endsWith('SNAPSHOT')
+                    ? 'https://repo.spog.dev/snapshots'
+                    : 'https://repo.spog.dev/releases'
+            credentials {
+                username = spogRepoCredential('username', 'spogRepoUsername', 'SPOG_REPO_USERNAME')
+                password = spogRepoCredential('password', 'spogRepoPassword', 'SPOG_REPO_PASSWORD')
+            }
+        }
+    }
+}
+
+/** Returns null when nothing is set, so builds work without credentials and only a publish fails. */
+String spogRepoCredential(String field, String gradleProperty, String envVar) {
+    File settings = new File(System.getProperty('user.home'), '.m2/settings.xml')
+    if (settings.exists()) {
+        try {
+            def server = new groovy.xml.XmlSlurper().parse(settings).servers.server.find { it.id.text() == 'spog-repo' }
+            String value = server ? server."${field}".text()?.trim() : null
+            // ${...} is a Maven property reference only Maven can resolve.
+            if (value && !value.startsWith('${')) return value
+        } catch (Exception e) {
+            logger.warn('Could not read spog-repo credentials from {}: {}', settings, e.message)
+        }
+    }
+    return findProperty(gradleProperty) ?: System.getenv(envVar)
 }
