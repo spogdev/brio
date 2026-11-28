@@ -1,0 +1,177 @@
+# Brio
+
+Brio lets a Paper server play mob animations (evoker spellcasting, copper golem chest sorting, warden roar, …)
+and custom keyframe animations on players. It has two parts:
+
+- **Brio API**: a small library you shade into any Paper plugin. It sends the animations to players.
+- **Brio mod**: a client-side Fabric mod that plays them. Players without it see nothing, and nothing breaks.
+
+## Branches
+
+Each branch builds one client jar. Versions share a branch when one jar runs on all of them.
+
+| Branch    | Minecraft             | Java | Jar                             |
+|-----------|-----------------------|------|---------------------------------|
+| `26.x`    | 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | 25 | `brio-fabric-26.x-<version>.jar` |
+| `1.21.11` | 1.21.11               | 21   | `brio-fabric-1.21.11-<version>.jar` |
+| `main`    | API only (no mod)     | 21   | `brio-api-<version>.jar`        |
+
+The API is the same on every branch and works with any of these client versions.
+
+Why two client jars: 26.1 and later are unobfuscated. The 26.x jar uses no API that changed between 26.1 and 26.3,
+and its source compiles against each of those versions. 1.21.11 is obfuscated and needs a separately remapped jar.
+
+## Building
+
+```powershell
+./gradlew build
+```
+
+Results:
+
+- `fabric/build/libs/brio-fabric-*.jar`: the client mod (on a version branch)
+- `api/build/libs/brio-api-*.jar`: the API
+
+Gradle downloads the JDK it needs (21 or 25) if you don't have it installed.
+
+## Installing the mod
+
+Put the Brio jar and [Fabric API](https://modrinth.com/mod/fabric-api) in `.minecraft/mods`. You don't install
+anything on the server except your plugin.
+
+## Using the API in a plugin
+
+Publish it to your local Maven repository:
+
+```powershell
+./gradlew :api:publishToMavenLocal
+```
+
+Then shade it into your plugin. Relocate it so that two plugins with different Brio versions don't clash:
+
+```kotlin
+repositories { mavenLocal() }
+
+dependencies {
+    implementation("dev.spog:brio-api:1.0.0")
+}
+
+tasks.shadowJar {
+    relocate("dev.spog.brio.api", "com.example.myplugin.libs.brio")
+}
+```
+
+Brio needs Paper 1.21.11 or newer (it uses Paper's `PlayerTrackEntityEvent` and `Entity#getTrackedBy`).
+
+```java
+public final class MyPlugin extends JavaPlugin {
+    private Brio brio;
+
+    @Override
+    public void onEnable() {
+        brio = Brio.create(this);   // registers channels and listeners, loads the built-in presets
+
+        // A custom animation built in code:
+        brio.register("myplugin:wave", BrioAnimation.create(1.0f)
+                .loop(BrioAnimation.Loop.LOOP)
+                .blend(0.15f)
+                .rotation(Bone.RIGHT_ARM, 0.0f, 0, 0, 150, Interp.CATMULLROM)
+                .rotation(Bone.RIGHT_ARM, 0.5f, 0, 0, 110, Interp.CATMULLROM)
+                .rotation(Bone.RIGHT_ARM, 1.0f, 0, 0, 150, Interp.CATMULLROM));
+
+        // ...or one from a JSON file in your plugin jar:
+        brio.registerResource("myplugin:bow", "animations/bow.json");
+    }
+
+    void castSpell(Player player) {
+        brio.play(player, Presets.EVOKER_SPELLCAST);  // the player and everyone who can see them
+    }
+
+    void done(Player player) {
+        brio.stop(player);
+    }
+}
+```
+
+| Method | What it does |
+|---|---|
+| `Brio.create(plugin)` | Call once in `onEnable`. Registers the channels and listeners, and loads the presets. |
+| `register(id, json)` / `register(id, BrioAnimation)` / `registerResource(id, path)` | Adds or replaces an animation and sends it to players who already have the mod. |
+| `play(target, id)` | Plays on `target` for the target and everyone tracking them. Players who come into view later join in at the right point. Replaces the target's current animation. |
+| `play(target, id, viewers)` | Plays for those viewers only. This is not remembered, so late viewers don't see it. |
+| `stop(target)` | Stops the target's animation for everyone. |
+| `playing(target)` | The animation started with `play(target, id)`, or `null`. |
+| `hasMod(player)` | Whether the player runs the Brio mod. |
+
+Call these on the main thread. Animations sent while a player is out of view start when that player
+first comes into view.
+
+### Built-in presets
+
+Constants are in `Presets`. All ids start with `brio:`.
+
+| Source | Presets |
+|---|---|
+| Copper golem (vanilla keyframes) | `copper_golem_walk`, `copper_golem_walk_item`, `copper_golem_idle`, `copper_golem_chest_get_item`, `copper_golem_chest_get_nothing`, `copper_golem_chest_drop_item`, `copper_golem_chest_keep_item` |
+| Warden (vanilla keyframes) | `warden_emerge`, `warden_dig`, `warden_roar`, `warden_sniff`, `warden_attack`, `warden_sonic_boom` |
+| Creaking (vanilla keyframes) | `creaking_walk`, `creaking_attack`, `creaking_invulnerable`, `creaking_death` |
+| Procedural mob poses | `evoker_spellcast`, `illager_celebrate`, `iron_golem_attack`, `iron_golem_offer_flower`, `zombie_arms`, `zombie_arms_aggressive`, `piglin_admire`, `piglin_dance`, `villager_no`, `enderman_carry` |
+
+The keyframe presets are exported from Minecraft 26.3's own `AnimationDefinition`s. The procedural ones are
+sampled from the vanilla model code: those mobs pose with math instead of keyframes. Mob bodies have different
+proportions from players, so some presets look a little different on a player. This is most visible in moves
+with large body offsets, such as `warden_emerge`.
+
+To regenerate the presets after a Minecraft update, see `tools/` (`DumpVanilla.java` dumps the vanilla
+animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
+
+## Animation JSON format
+
+```json
+{
+  "length": 1.0,
+  "loop": "once",
+  "mode": "override",
+  "blend": 0.1,
+  "attach_to_body": false,
+  "bones": {
+    "right_arm": {
+      "rotation": [
+        { "time": 0.0, "value": [0, 0, 0] },
+        { "time": 0.5, "value": [-90, 0, 0], "interp": "catmullrom" }
+      ],
+      "position": [ { "time": 0.0, "value": [0, 0, 0] } ],
+      "scale":    [ { "time": 0.0, "value": [1, 1, 1] } ]
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `length` | Seconds for one play-through. |
+| `loop` | `once`: ends after `length`. `loop`: repeats. `hold`: freezes on the last frame until stopped. Default `once`. |
+| `mode` | `override` (default): animated bones start from their rest pose, so vanilla walking and looking is replaced on those bones. `additive`: values are added on top of the vanilla pose. Bones you don't animate always keep vanilla motion. |
+| `blend` | Seconds to fade in from the vanilla pose. For `once`, it also fades back out at the end. Default `0`. |
+| `attach_to_body` | Head and arms follow the body's motion, as on mobs where they are children of the body. Default `false`. |
+| `bones` | Any of `head`, `body`, `right_arm`, `left_arm`, `right_leg`, `left_leg`. |
+| `rotation` | Degrees, same signs as vanilla Java models. An arm pointing straight forward is x = `-90`. A right arm raised out to the side is z = `+90`, and a left arm is z = `-90`. |
+| `position` | Model pixels added to the bone's rest position. +y is down. |
+| `scale` | Multiplier, `1` = normal size. |
+| `interp` | How motion arrives at this keyframe from the previous one: `linear` (default), `catmullrom` (smooth) or `step` (jump). This matches vanilla. |
+
+Armor, held items, sleeves and the hat layer follow the animated bones. First-person hands are not animated.
+
+## Protocol
+
+These are plugin-message channels with Minecraft's `FriendlyByteBuf` encoding: VarInt, UTF-8 strings with a
+VarInt byte-length prefix, and big-endian floats. You only need this if you're not using the API.
+
+| Channel | Payload |
+|---|---|
+| `brio:define` | `string id` (max 256), `string json` (max 262144 chars) |
+| `brio:play` | `varint entityId`, `string animationId`, `float offsetSeconds` |
+| `brio:stop` | `varint entityId` |
+
+The client forgets all definitions when it disconnects. The API sends every definition as soon as the client
+has registered all three channels.

@@ -1,0 +1,198 @@
+"""Generates the built-in Brio presets into api/src/main/resources/brio/animations.
+
+Two sources:
+  * vanilla keyframe animations (copper golem, warden, creaking), dumped by DumpVanilla.java into vanilla-26.3.tsv
+  * procedural mob poses (evoker, zombie, piglin, ...), sampled here from the formulas in the vanilla models
+
+Run from the repo root:  python tools/gen_presets.py
+"""
+import json
+import math
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "api", "src", "main", "resources", "brio", "animations")
+if os.name == "nt":  # allow paths over 260 characters
+    OUT = "\\\\?\\" + OUT
+DEG = 180 / math.pi
+PLAYER_BONES = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"}
+
+# vanilla constant -> (preset name, bone renames)
+VANILLA = {
+    "CopperGolemAnimation.COPPER_GOLEM_WALK": "copper_golem_walk",
+    "CopperGolemAnimation.COPPER_GOLEM_WALK_ITEM": "copper_golem_walk_item",
+    "CopperGolemAnimation.COPPER_GOLEM_IDLE": "copper_golem_idle",
+    "CopperGolemAnimation.COPPER_GOLEM_CHEST_INTERACTION_NOITEM_GET": "copper_golem_chest_get_item",
+    "CopperGolemAnimation.COPPER_GOLEM_CHEST_INTERACTION_NOITEM_NOGET": "copper_golem_chest_get_nothing",
+    "CopperGolemAnimation.COPPER_GOLEM_CHEST_INTERACTION_ITEM_DROP": "copper_golem_chest_drop_item",
+    "CopperGolemAnimation.COPPER_GOLEM_CHEST_INTERACTION_ITEM_NODROP": "copper_golem_chest_keep_item",
+    "WardenAnimation.WARDEN_EMERGE": "warden_emerge",
+    "WardenAnimation.WARDEN_DIG": "warden_dig",
+    "WardenAnimation.WARDEN_ROAR": "warden_roar",
+    "WardenAnimation.WARDEN_SNIFF": "warden_sniff",
+    "WardenAnimation.WARDEN_ATTACK": "warden_attack",
+    "WardenAnimation.WARDEN_SONIC_BOOM": "warden_sonic_boom",
+    "CreakingAnimation.CREAKING_WALK": "creaking_walk",
+    "CreakingAnimation.CREAKING_ATTACK": "creaking_attack",
+    "CreakingAnimation.CREAKING_INVULNERABLE": "creaking_invulnerable",
+    "CreakingAnimation.CREAKING_DEATH": "creaking_death",
+}
+RENAME = {"upper_body": "body"}
+
+
+def r(x):
+    x = round(x, 3)
+    return int(x) if x == int(x) else x
+
+
+def sampled(length, loop, fn, steps, blend=0.15, interp="catmullrom", **extra):
+    """fn(ticks) -> {bone: {channel: (x, y, z)}}; sampled at `steps` points across the animation."""
+    frames = []
+    for i in range(steps + 1):
+        t = length * i / steps
+        frames.append((t, fn(t * 20)))
+    bones = {}
+    for t, pose in frames:
+        for bone, channels in pose.items():
+            for channel, value in channels.items():
+                bones.setdefault(bone, {}).setdefault(channel, []).append(
+                    {"time": r(t), "value": [r(v) for v in value], "interp": interp})
+    return dict(length=r(length), loop=loop, blend=blend, **extra, bones=bones)
+
+
+def static(pose, blend=0.2):
+    """A pose that is held until stopped."""
+    bones = {b: {c: [{"time": 0, "value": [r(v) for v in val]}] for c, val in ch.items()} for b, ch in pose.items()}
+    return dict(length=0, loop="hold", blend=blend, bones=bones)
+
+
+def triangle_wave(f, period):
+    return (abs(f % period - period * 0.5) - period * 0.25) / (period * 0.25)
+
+
+SPELL_PERIOD = 2 * math.pi / 0.6662 / 20  # seconds, IllagerModel cos(ageInTicks * 0.6662)
+
+
+def evoker_spellcast(age):
+    x = math.cos(age * 0.6662) * 0.25 * DEG
+    return {"right_arm": {"rotation": (x, 0, 135)}, "left_arm": {"rotation": (x, 0, -135)}}
+
+
+def illager_celebrate(age):
+    x = math.cos(age * 0.6662) * 0.05 * DEG
+    return {"right_arm": {"rotation": (x, 0, 2.670354 * DEG)}, "left_arm": {"rotation": (x, 0, -135)}}
+
+
+def iron_golem_attack(age):
+    # IronGolemModel: arms.xRot = -2 + 1.5 * triangleWave(attackTicks - partialTick, 10); attackTicks counts 10 -> 0
+    x = (-2 + 1.5 * triangle_wave(10 - age, 10)) * DEG
+    return {"right_arm": {"rotation": (x, 0, 0)}, "left_arm": {"rotation": (x, 0, 0)}}
+
+
+ZOMBIE_PERIOD = 2 * math.pi / 0.09 / 20
+
+
+def zombie(aggressive):
+    base = -math.pi / (1.5 if aggressive else 2.25)
+
+    def pose(age):
+        # AnimationUtils.animateZombieArms + bobArms, with the x bob folded onto the same loop
+        z = (math.cos(age * 0.09) * 0.05 + 0.05) * DEG
+        x = math.sin(2 * math.pi * age / (ZOMBIE_PERIOD * 20)) * 0.05 * DEG
+        return {"right_arm": {"rotation": (base * DEG + x, -9, z)},
+                "left_arm": {"rotation": (base * DEG - x, 9, -z)}}
+    return pose
+
+
+PIGLIN_DANCE_PERIOD = 2 * math.pi / (10 / 60) / 20
+
+
+def piglin_dance(age):
+    f = age / 60
+    fast = math.sin(f * 40)
+    arm_z = 70 + math.cos(f * 40) * 10
+    return {"head": {"position": (math.sin(f * 10), fast + 0.4, 0)},
+            "body": {"position": (0, fast * 0.35, 0)},
+            "right_arm": {"rotation": (0, 0, arm_z), "position": (0, fast * 0.5 - 0.5, 0)},
+            "left_arm": {"rotation": (0, 0, -arm_z), "position": (0, fast * 0.5 - 0.5, 0)}}
+
+
+def villager_no(age):
+    return {"head": {"rotation": (0.4 * DEG, 0, 0.3 * math.sin(0.45 * age) * DEG)}}
+
+
+PROCEDURAL = {
+    "evoker_spellcast": sampled(SPELL_PERIOD, "loop", evoker_spellcast, 8),
+    "illager_celebrate": sampled(SPELL_PERIOD, "loop", illager_celebrate, 8),
+    "iron_golem_attack": sampled(0.5, "once", iron_golem_attack, 4, blend=0.05, interp="linear"),
+    "iron_golem_offer_flower": static({"right_arm": {"rotation": (-0.8 * DEG, 0, 0)}}),
+    "zombie_arms": sampled(ZOMBIE_PERIOD, "loop", zombie(False), 16),
+    "zombie_arms_aggressive": sampled(ZOMBIE_PERIOD, "loop", zombie(True), 16),
+    "piglin_admire": static({"head": {"rotation": (0.5 * DEG, 0, 0)},
+                             "left_arm": {"rotation": (-0.9 * DEG, 0.5 * DEG, 0)}}),
+    "piglin_dance": sampled(PIGLIN_DANCE_PERIOD, "loop", piglin_dance, 48),
+    "villager_no": sampled(2.0, "once", villager_no, 40, blend=0.1),
+    "enderman_carry": static({"right_arm": {"rotation": (-0.5 * DEG, 0, 0.05 * DEG)},
+                              "left_arm": {"rotation": (-0.5 * DEG, 0, -0.05 * DEG)}}),
+}
+
+
+def vanilla_presets():
+    out = {}
+    with open(os.path.join(ROOT, "tools", "vanilla-26.3.tsv"), encoding="utf-8") as f:
+        for line in f:
+            key, data = line.rstrip("\n").split("\t")
+            if key not in VANILLA:
+                continue
+            anim = json.loads(data)
+            bones = {}
+            for bone, channels in anim["bones"].items():
+                bone = RENAME.get(bone, bone)
+                if bone in PLAYER_BONES:
+                    bones[bone] = channels
+            out[VANILLA[key]] = dict(length=anim["length"], loop=anim["loop"],
+                                     blend=0.15 if anim["loop"] == "loop" else 0.1,
+                                     attach_to_body=True, bones=bones)
+    missing = set(VANILLA.values()) - set(out)
+    if missing:
+        raise SystemExit(f"missing from dump: {sorted(missing)}")
+    return out
+
+
+def main():
+    presets = {**vanilla_presets(), **PROCEDURAL}
+    os.makedirs(OUT, exist_ok=True)
+    for old in os.listdir(OUT):
+        os.remove(os.path.join(OUT, old))
+    for name, anim in sorted(presets.items()):
+        with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(anim, f, separators=(",", ":"))
+    with open(os.path.join(OUT, "index.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(sorted(presets)) + "\n")
+    write_constants(presets)
+    print(f"wrote {len(presets)} presets to {OUT}")
+
+
+def write_constants(presets):
+    path = os.path.join(ROOT, "api", "src", "main", "java", "dev", "spog", "brio", "api", "Presets.java")
+    if os.name == "nt":
+        path = "\\\\?\\" + path
+    lines = [
+        "package dev.spog.brio.api;",
+        "",
+        "/** Ids of the built-in animations. Generated by tools/gen_presets.py; do not edit. */",
+        "public final class Presets {",
+        '    public static final String NAMESPACE = "brio";',
+        "",
+    ]
+    for name in sorted(presets):
+        anim = presets[name]
+        lines.append(f"    /** {anim['loop']}, {anim['length']}s */")
+        lines.append(f'    public static final String {name.upper()} = "brio:{name}";')
+    lines += ["", "    private Presets() {", "    }", "}", ""]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
