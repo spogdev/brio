@@ -23,5 +23,6 @@ warden_emerge
 warden_roar
 warden_sniff
 warden_sonic_boom
+warden_walk
 zombie_arms
 zombie_arms_aggressive

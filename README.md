@@ -115,7 +115,7 @@ Constants are in `Presets`. All ids start with `brio:`.
 | Copper golem (vanilla keyframes) | `copper_golem_walk`, `copper_golem_walk_item`, `copper_golem_idle`, `copper_golem_chest_get_item`, `copper_golem_chest_get_nothing`, `copper_golem_chest_drop_item`, `copper_golem_chest_keep_item` |
 | Warden (vanilla keyframes) | `warden_emerge`, `warden_dig`, `warden_roar`, `warden_sniff`, `warden_attack`, `warden_sonic_boom` |
 | Creaking (vanilla keyframes) | `creaking_walk`, `creaking_attack`, `creaking_invulnerable`, `creaking_death` |
-| Procedural mob poses | `evoker_spellcast`, `illager_celebrate`, `iron_golem_attack`, `iron_golem_offer_flower`, `zombie_arms`, `zombie_arms_aggressive`, `piglin_admire`, `piglin_dance`, `villager_no`, `enderman_carry` |
+| Procedural mob poses | `evoker_spellcast`, `illager_celebrate`, `iron_golem_attack`, `iron_golem_offer_flower`, `zombie_arms`, `zombie_arms_aggressive`, `piglin_admire`, `piglin_dance`, `villager_no`, `enderman_carry`, `warden_walk` |
 
 The keyframe presets are exported from Minecraft 26.3's own `AnimationDefinition`s. The procedural ones are
 sampled from the vanilla model code: those mobs pose with math instead of keyframes. Mob bodies have different

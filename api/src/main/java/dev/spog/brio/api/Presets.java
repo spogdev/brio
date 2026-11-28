@@ -54,6 +54,8 @@ public final class Presets {
     public static final String WARDEN_SNIFF = "brio:warden_sniff";
     /** once, 3.0s */
     public static final String WARDEN_SONIC_BOOM = "brio:warden_sonic_boom";
+    /** loop, 3.142s */
+    public static final String WARDEN_WALK = "brio:warden_walk";
     /** loop, 3.491s */
     public static final String ZOMBIE_ARMS = "brio:zombie_arms";
     /** loop, 3.491s */
