@@ -18,7 +18,7 @@ abstract class HumanoidModelMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
     private void brio$animate(HumanoidRenderState state, CallbackInfo ci) {
         if (state instanceof AvatarRenderState avatar) {
-            Animator.apply((HumanoidModel<?>) (Object) this, avatar.id, state.ageInTicks);
+            Animator.apply((HumanoidModel<?>) (Object) this, avatar);
         }
     }
 }

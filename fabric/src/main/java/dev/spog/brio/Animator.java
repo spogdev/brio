@@ -2,9 +2,12 @@ package dev.spog.brio;
 
 import dev.spog.brio.Animation.Bone;
 import dev.spog.brio.Animation.Track;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Entity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -24,6 +27,10 @@ public final class Animator {
         final Animation animation;
         final float offset;
         float startAge;
+        /** Walk animations: how far the player counts as on the ground (fades out while airborne), and when. */
+        float grounded = 1, groundedAge = Float.NaN;
+        /** Walk animations: horizontal blocks walked since the animation started, and where from. */
+        double walked, lastX = Double.NaN, lastZ;
 
         Active(Animation animation, float offset, float startAge) {
             this.animation = animation;
@@ -59,8 +66,13 @@ public final class Animator {
         WARNED.clear();
     }
 
+    /** Fade time, in ticks, for a walk animation when the player leaves or lands on the ground. */
+    private static final float GROUND_FADE_TICKS = 3;
+
     /** Called at the end of HumanoidModel#setupAnim, after vanilla has posed the model. */
-    public static void apply(HumanoidModel<?> model, int entityId, float ageInTicks) {
+    public static void apply(HumanoidModel<?> model, AvatarRenderState state) {
+        int entityId = state.id;
+        float ageInTicks = state.ageInTicks;
         Active active = ACTIVE.get(entityId);
         if (active == null) return;
         // NaN: first frame we see the entity. Younger than the start: the entity id was reused.
@@ -69,23 +81,36 @@ public final class Animator {
         Animation anim = active.animation;
         float elapsed = Math.max(0, (ageInTicks - active.startAge) / 20f + active.offset);
         float t;
-        switch (anim.loop()) {
-            case ONCE -> {
-                if (elapsed > anim.length()) {
-                    ACTIVE.remove(entityId);
-                    return;
+        float weight = 1;
+        if (anim.walk() != null) {
+            // Like a mob's walk: time follows the distance walked, strength follows the walking speed.
+            Animation.Walk walk = anim.walk();
+            // Vanilla's walk position grows by up to 4 per block but is capped near walking pace, so sprinting
+            // would barely speed it up. Count real distance at vanilla's walking scale instead.
+            t = (float) ((walked(active, state) * 4 * 0.05 * walk.timeMultiplier()) % anim.length());
+            if (t < 0) t += anim.length();
+            weight = Math.min(1, state.walkAnimationSpeed * walk.speedMultiplier()) * grounded(active, state);
+        } else {
+            switch (anim.loop()) {
+                case ONCE -> {
+                    if (elapsed > anim.length()) {
+                        ACTIVE.remove(entityId);
+                        return;
+                    }
+                    t = elapsed;
                 }
-                t = elapsed;
+                case LOOP -> t = anim.length() > 0 ? elapsed % anim.length() : 0;
+                default -> t = Math.min(elapsed, anim.length());
             }
-            case LOOP -> t = anim.length() > 0 ? elapsed % anim.length() : 0;
-            default -> t = Math.min(elapsed, anim.length());
         }
 
-        float weight = 1;
         if (anim.blend() > 0) {
-            weight = Math.min(1, elapsed / anim.blend());
-            if (anim.loop() == Animation.Loop.ONCE) weight = Math.min(weight, (anim.length() - t) / anim.blend());
+            weight *= Math.min(1, elapsed / anim.blend());
+            if (anim.walk() == null && anim.loop() == Animation.Loop.ONCE) {
+                weight = Math.min(weight, (anim.length() - t) / anim.blend());
+            }
         }
+        if (weight <= 0) return;
 
         PartPose bodyVanilla = model.body.storePose();
         for (Map.Entry<Bone, Track[]> entry : anim.bones().entrySet()) {
@@ -98,6 +123,32 @@ public final class Animator {
                     : new Vector3f(pos.sample(t, 0), pos.sample(t, 1), pos.sample(t, 2)).mul(weight);
             keepHipsAttached(model, bodyVanilla, moved, anim.attachToBody());
         }
+    }
+
+    /** More than this many blocks between two frames is a teleport, not walking. */
+    private static final double MAX_STEP = 2;
+
+    private static double walked(Active active, AvatarRenderState state) {
+        if (!Double.isNaN(active.lastX)) {
+            double step = Math.hypot(state.x - active.lastX, state.z - active.lastZ);
+            if (step < MAX_STEP) active.walked += step;
+        }
+        active.lastX = state.x;
+        active.lastZ = state.z;
+        return active.walked;
+    }
+
+    /** 1 on the ground, 0 in the air, swimming, gliding or riding, with a short fade between them. */
+    private static float grounded(Active active, AvatarRenderState state) {
+        Minecraft mc = Minecraft.getInstance();
+        Entity entity = mc.level == null ? null : mc.level.getEntity(state.id);
+        boolean onGround = entity != null && entity.onGround()
+                && !state.isPassenger && !state.isFallFlying && !state.isVisuallySwimming;
+        float dt = Float.isNaN(active.groundedAge) ? GROUND_FADE_TICKS : Math.max(0, state.ageInTicks - active.groundedAge);
+        active.groundedAge = state.ageInTicks;
+        float step = dt / GROUND_FADE_TICKS;
+        active.grounded = onGround ? Math.min(1, active.grounded + step) : Math.max(0, active.grounded - step);
+        return active.grounded;
     }
 
     /** The bottom of the player's body, relative to the body pivot (the neck). */

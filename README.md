@@ -70,7 +70,7 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
-    implementation("dev.spog:brio-api:1.0.0")
+    implementation("dev.spog:brio-api:1.1.0")
 }
 
 tasks.shadowJar {
@@ -94,7 +94,7 @@ repositories {
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
-    implementation 'dev.spog:brio-api:1.0.0'
+    implementation 'dev.spog:brio-api:1.1.0'
 }
 
 shadowJar {
@@ -118,7 +118,7 @@ Build with `./gradlew shadowJar` and put the `-all` jar from `build/libs` on you
     <dependency>
         <groupId>dev.spog</groupId>
         <artifactId>brio-api</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </dependency>
 </dependencies>
 
@@ -206,6 +206,20 @@ brio.register("myplugin:wave", BrioAnimation.create(1.0f)        // 1 second lon
 brio.play(player, "myplugin:wave");
 ```
 
+A walk cycle follows the player's movement instead of the clock. It speeds up when they run, rests when they
+stand still, and pauses while they're in the air:
+
+```java
+brio.register("myplugin:march", BrioAnimation.create(1.0f)
+        .loop(BrioAnimation.Loop.LOOP)
+        .walk(2, 2.5f)                                           // see `walk` in the JSON format
+        .rotation(Bone.RIGHT_ARM, 0.0f, -40, 0, 0, Interp.CATMULLROM)
+        .rotation(Bone.RIGHT_ARM, 0.5f, 40, 0, 0, Interp.CATMULLROM)
+        .rotation(Bone.RIGHT_ARM, 1.0f, -40, 0, 0, Interp.CATMULLROM));
+```
+
+The built-in `copper_golem_walk`, `copper_golem_walk_item`, `creaking_walk` and `warden_walk` are walk cycles.
+
 Or write it as JSON (format below). Put the JSON in `src/main/resources` and load it:
 
 ```java
@@ -264,6 +278,7 @@ animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
   "mode": "override",
   "blend": 0.1,
   "attach_to_body": false,
+  "walk": { "time_multiplier": 2, "speed_multiplier": 2.5 },
   "bones": {
     "right_arm": {
       "rotation": [
@@ -284,6 +299,7 @@ animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
 | `mode` | `override` (default): animated bones start from their rest pose, so vanilla walking and looking is replaced on those bones. `additive`: values are added on top of the vanilla pose. Bones you don't animate always keep vanilla motion. |
 | `blend` | Seconds to fade in from the vanilla pose. For `once`, it also fades back out at the end. Default `0`. |
 | `attach_to_body` | Head and arms follow the body's rotation and position, as on mobs where they are children of the body. Without it they only move with the neck. Default `false`. |
+| `walk` | Makes the animation a walk cycle, like a mob's walk. It advances as the player moves, so it speeds up and slows down with them. It fades with walking speed, so a standing player shows the vanilla pose. It only plays on the ground: jumping, falling, swimming, gliding and riding fade it out. `time_multiplier`: the animation advances `0.2 × time_multiplier` seconds per block walked. `speed_multiplier`: the animation's strength is `min(1, walkSpeed × speed_multiplier)`, where vanilla's `walkSpeed` is about 0.86 when walking and 1 when sprinting. These are vanilla's `applyWalk` values: copper golems use 2 and 2.5, creakings 1 and 1. Walk animations always loop. Default: none. |
 | `bones` | Any of `head`, `body`, `right_arm`, `left_arm`, `right_leg`, `left_leg`. |
 | `rotation` | Degrees, same signs as vanilla Java models. An arm pointing straight forward is x = `-90`. A right arm raised out to the side is z = `+90`, and a left arm is z = `-90`. |
 | `position` | Model pixels added to the bone's rest position. +y is down. |
