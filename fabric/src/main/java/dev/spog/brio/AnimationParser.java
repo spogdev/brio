@@ -32,6 +32,15 @@ public final class AnimationParser {
             boolean additive = root.has("mode") && root.get("mode").getAsString().equalsIgnoreCase("additive");
             float blend = root.has("blend") ? Math.max(0, root.get("blend").getAsFloat()) : 0;
             boolean attachToBody = root.has("attach_to_body") && root.get("attach_to_body").getAsBoolean();
+            Animation.Walk walk = null;
+            if (root.has("walk")) {
+                JsonObject w = root.getAsJsonObject("walk");
+                float time = w.has("time_multiplier") ? w.get("time_multiplier").getAsFloat() : 1;
+                float speed = w.has("speed_multiplier") ? w.get("speed_multiplier").getAsFloat() : 1;
+                if (!(time > 0 && speed > 0)) throw new IllegalArgumentException("walk multipliers must be > 0");
+                if (!(length > 0)) throw new IllegalArgumentException("a walk animation needs a length > 0");
+                walk = new Animation.Walk(time, speed);
+            }
 
             EnumMap<Bone, Track[]> bones = new EnumMap<>(Bone.class);
             for (Map.Entry<String, JsonElement> bone : root.getAsJsonObject("bones").entrySet()) {
@@ -43,7 +52,7 @@ public final class AnimationParser {
                 }
                 bones.put(key, tracks);
             }
-            return new Animation(length, loop, additive, blend, attachToBody, bones);
+            return new Animation(length, loop, additive, blend, attachToBody, walk, bones);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (RuntimeException e) {

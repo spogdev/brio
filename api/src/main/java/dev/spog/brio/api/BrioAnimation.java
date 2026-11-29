@@ -34,6 +34,7 @@ public final class BrioAnimation {
     private boolean additive;
     private boolean attachToBody;
     private float blend;
+    private float walkTime, walkSpeed;
     private final Map<Bone, JsonObject> bones = new EnumMap<>(Bone.class);
 
     private BrioAnimation(float length) {
@@ -60,6 +61,21 @@ public final class BrioAnimation {
     /** Make head and arms follow the body's motion, as they do on most mobs. */
     public BrioAnimation attachToBody() {
         this.attachToBody = true;
+        return this;
+    }
+
+    /**
+     * Make this a walk cycle, like a mob's walk animation: it advances as the player walks (faster when they
+     * move faster), fades with their walking speed and only plays while they are on the ground.
+     * The multipliers are the same as vanilla's {@code KeyframeAnimation#applyWalk}: the animation advances
+     * {@code 0.2 * timeMultiplier} seconds per block walked, at strength
+     * {@code min(1, walkSpeed * speedMultiplier)}. Copper golems use (2, 2.5); creakings use (1, 1).
+     */
+    public BrioAnimation walk(float timeMultiplier, float speedMultiplier) {
+        if (!(timeMultiplier > 0 && speedMultiplier > 0)) throw new IllegalArgumentException("multipliers must be > 0");
+        if (!(length > 0)) throw new IllegalArgumentException("a walk animation needs a length > 0");
+        this.walkTime = timeMultiplier;
+        this.walkSpeed = speedMultiplier;
         return this;
     }
 
@@ -116,6 +132,12 @@ public final class BrioAnimation {
         if (additive) root.addProperty("mode", "additive");
         if (attachToBody) root.addProperty("attach_to_body", true);
         if (blend > 0) root.addProperty("blend", blend);
+        if (walkTime > 0) {
+            JsonObject walk = new JsonObject();
+            walk.addProperty("time_multiplier", walkTime);
+            walk.addProperty("speed_multiplier", walkSpeed);
+            root.add("walk", walk);
+        }
         JsonObject bonesJson = new JsonObject();
         bones.forEach((bone, channels) -> bonesJson.add(bone.name().toLowerCase(Locale.ROOT), channels));
         root.add("bones", bonesJson);

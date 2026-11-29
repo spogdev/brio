@@ -38,6 +38,12 @@ VANILLA = {
     "CreakingAnimation.CREAKING_DEATH": "creaking_death",
 }
 RENAME = {"upper_body": "body"}
+# Walk cycles: vanilla applyWalk(timeMultiplier, speedMultiplier) from each mob model's setupAnim.
+WALKS = {
+    "copper_golem_walk": (2.0, 2.5),
+    "copper_golem_walk_item": (2.0, 2.5),
+    "creaking_walk": (1.0, 1.0),
+}
 
 
 def r(x):
@@ -152,7 +158,11 @@ PROCEDURAL = {
                              "left_arm": {"rotation": (-0.9 * DEG, 0.5 * DEG, 0)}}),
     "piglin_dance": sampled(PIGLIN_DANCE_PERIOD, "loop", piglin_dance, 48),
     "villager_no": sampled(2.0, "once", villager_no, 40, blend=0.1),
-    "warden_walk": sampled(WARDEN_IDLE_PERIOD, "loop", warden_walk, 60, attach_to_body=True),
+    # Vanilla: phase = walkAnimationPos * 0.8662 = WARDEN_WALK_RATE * age * 0.8662, so walk distance maps to
+    # time = walkAnimationPos / (20 * WARDEN_WALK_RATE) = walkAnimationPos * 0.05 * (1 / WARDEN_WALK_RATE).
+    # The leg swing is at full strength from walkAnimationSpeed 1/6 and the body sway from 0.35: use 3.
+    "warden_walk": sampled(WARDEN_IDLE_PERIOD, "loop", warden_walk, 60, attach_to_body=True,
+                           walk={"time_multiplier": r(1 / WARDEN_WALK_RATE), "speed_multiplier": 3}),
     "enderman_carry": static({"right_arm": {"rotation": (-0.5 * DEG, 0, 0.05 * DEG)},
                               "left_arm": {"rotation": (-0.5 * DEG, 0, -0.05 * DEG)}}),
 }
@@ -171,9 +181,13 @@ def vanilla_presets():
                 bone = RENAME.get(bone, bone)
                 if bone in PLAYER_BONES:
                     bones[bone] = channels
-            out[VANILLA[key]] = dict(length=anim["length"], loop=anim["loop"],
-                                     blend=0.15 if anim["loop"] == "loop" else 0.1,
-                                     attach_to_body=True, bones=bones)
+            name = VANILLA[key]
+            extra = {}
+            if name in WALKS:
+                extra["walk"] = {"time_multiplier": WALKS[name][0], "speed_multiplier": WALKS[name][1]}
+            out[name] = dict(length=anim["length"], loop=anim["loop"],
+                             blend=0.15 if anim["loop"] == "loop" else 0.1,
+                             attach_to_body=True, **extra, bones=bones)
     missing = set(VANILLA.values()) - set(out)
     if missing:
         raise SystemExit(f"missing from dump: {sorted(missing)}")
