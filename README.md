@@ -6,42 +6,17 @@ and custom keyframe animations on players. It has two parts:
 - **Brio API**: a small library you shade into any Paper plugin. It sends the animations to players.
 - **Brio mod**: a client-side Fabric mod that plays them. Players without it see nothing, and nothing breaks.
 
-## Branches
-
-Each branch builds one client jar. Versions share a branch when one jar runs on all of them.
-
-| Branch    | Minecraft             | Java | Jar                             |
-|-----------|-----------------------|------|---------------------------------|
-| `26.x`    | 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | 25 | `brio-fabric-26.x-<version>.jar` |
-| `1.21.11` | 1.21.11               | 21   | `brio-fabric-1.21.11-<version>.jar` |
-| `main`    | API only (no mod)     | 21   | `brio-api-<version>.jar`        |
-
-The API is the same on every branch and works with any of these client versions.
-
-Why two client jars: 26.1 and later are unobfuscated. The 26.x jar uses no API that changed between 26.1 and 26.3,
-and its source compiles against each of those versions. 1.21.11 is obfuscated and needs a separately remapped jar.
-
-## Building
-
-```powershell
-./gradlew build
-```
-
-Results:
-
-- `fabric/build/libs/brio-fabric-*.jar`: the client mod (on a version branch)
-- `api/build/libs/brio-api-*.jar`: the API
-
-Gradle downloads the JDK it needs (21 or 25) if you don't have it installed.
-
-To publish the API to repo.spog.dev, run `./gradlew :api:publish`. It reads the `spog-repo` login from
-`~/.m2/settings.xml`, or else the `spogRepoUsername`/`spogRepoPassword` Gradle properties or the
-`SPOG_REPO_USERNAME`/`SPOG_REPO_PASSWORD` environment variables.
-
 ## Installing the mod
 
-Put the Brio jar and [Fabric API](https://modrinth.com/mod/fabric-api) in `.minecraft/mods`. You don't install
-anything on the server except your plugin.
+Put the Brio jar for your Minecraft version and [Fabric API](https://modrinth.com/mod/fabric-api) in
+`.minecraft/mods`. You don't install anything on the server except your plugin.
+
+| Minecraft | Mod jar |
+|---|---|
+| 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | `brio-fabric-26.x-<version>.jar` |
+| 1.21.11 | `brio-fabric-1.21.11-<version>.jar` |
+
+The API works with every supported client version.
 
 ## Using the API in a plugin
 
@@ -261,13 +236,8 @@ Constants are in `Presets`. All ids start with `brio:`.
 | Creaking (vanilla keyframes) | `creaking_walk`, `creaking_attack`, `creaking_invulnerable`, `creaking_death` |
 | Procedural mob poses | `evoker_spellcast`, `illager_celebrate`, `iron_golem_attack`, `iron_golem_offer_flower`, `zombie_arms`, `zombie_arms_aggressive`, `piglin_admire`, `piglin_dance`, `villager_no`, `enderman_carry`, `warden_walk` |
 
-The keyframe presets are exported from Minecraft 26.3's own `AnimationDefinition`s. The procedural ones are
-sampled from the vanilla model code: those mobs pose with math instead of keyframes. Mob bodies have different
-proportions from players, so some presets look a little different on a player. This is most visible in moves
-with large body offsets, such as `warden_emerge`.
-
-To regenerate the presets after a Minecraft update, see `tools/` (`DumpVanilla.java` dumps the vanilla
-animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
+Mob bodies have different proportions from players, so some presets look a little different on a player. This
+is most visible in moves with large body offsets, such as `warden_emerge`.
 
 ## Animation JSON format
 
@@ -307,17 +277,3 @@ animations, and `gen_presets.py` writes the JSON files and `Presets.java`).
 | `interp` | How motion arrives at this keyframe from the previous one: `linear` (default), `catmullrom` (smooth) or `step` (jump). This matches vanilla. |
 
 When the body is animated it pivots at the hips, so leaning never pulls it off the legs. Armor, held items, sleeves and the hat layer follow the animated bones. First-person hands are not animated.
-
-## Protocol
-
-These are plugin-message channels with Minecraft's `FriendlyByteBuf` encoding: VarInt, UTF-8 strings with a
-VarInt byte-length prefix, and big-endian floats. You only need this if you're not using the API.
-
-| Channel | Payload |
-|---|---|
-| `brio:define` | `string id` (max 256), `string json` (max 262144 chars) |
-| `brio:play` | `varint entityId`, `string animationId`, `float offsetSeconds` |
-| `brio:stop` | `varint entityId` |
-
-The client forgets all definitions when it disconnects. The API sends every definition as soon as the client
-has registered all three channels.
