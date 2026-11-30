@@ -3,7 +3,7 @@
   "id": "brio",
   "version": "${version}",
   "name": "Brio",
-  "description": "Lets servers play mob-style and custom animations on players.",
+  "description": "Adds support for the client to play mob animations on the player and for paper plugins to send mob animation packets to specified players",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
